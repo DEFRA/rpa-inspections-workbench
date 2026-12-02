@@ -41,13 +41,13 @@ This is not yet demonstrated as deployment-ready. EF Core SQL access is implemen
 
 ### Messaging
 - No broker, queue or service-bus integration was found in the inspected runtime source.
-- Email delivery is implemented separately through SMTP or a pickup directory; database request flags are not evidence of a message broker.
+- Email delivery is implemented separately through Microsoft Graph `sendMail` (managed identity; disabled unless `Mail__Enabled=true`); database request flags are not evidence of a message broker.
 
 ### Storage
 - **Application-base `Uploads` directory**: Holds published Excel templates, temporary bulk-import files and generated inspection packs. `PathBuilder` resolves it from the application base directory; imports write/delete files and pack generation saves Excel files there. The project copies templates to build/publish output. This requires writable storage, collision/concurrency consideration and persistence across deployments/replicas. [FileService](..\RPA.Inspections.Workbench\Services\FileService.cs), [project](..\RPA.Inspections.Workbench\RPA.Inspections.Workbench.csproj).
 - **Database-recorded file paths**: Pack downloads/deletions and BCMS report retrieval use paths recorded in request entities. Storage changes must preserve or migrate those references, not just copy templates. [HoldingController](..\RPA.Inspections.Workbench\Controllers\HoldingController.cs), [BcmsAdminController](..\RPA.Inspections.Workbench\Controllers\BcmsAdminController.cs), [PackRequestedService](..\RPA.Inspections.Workbench\Services\PackRequestedService.cs).
 - **Static images/scripts/styles**: Served from `wwwroot` by `UseStaticFiles`; images are not evidence of a separate mutable upload store. No Blob Storage SDK or abstraction is currently registered.
-- **Mail pickup share**: The default mail configuration points to a Windows UNC pickup directory. Accessibility and supported delivery behavior must be validated for the chosen host. [SendService](..\RPA.Inspections.Workbench\Services\SendService.cs).
+- **Mail delivery**: The former UNC pickup directory has been removed. Mail is sent through Microsoft Graph with the runtime user-assigned managed identity; no file share is needed. Exchange Online RBAC for Applications must scope Application `Mail.Send` to the sending mailbox. [SendService](..\RPA.Inspections.Workbench\Services\SendService.cs).
 
 ### APIs and External Integrations
 - **Bank-holiday working-days service**: Typed `HttpClient` calls the configured working-days endpoint using `start`/`end` query parameters and parses an integer response. Base configuration selects an internal HTTP endpoint. The handler supplies default credentials to the proxy; this is not evidence that Entra tokens authenticate the downstream service. [HolidayService](..\RPA.Inspections.Workbench\Services\HolidayService.cs), [client registration](..\RPA.Inspections.Workbench\Services\ApplicationServices.cs).
@@ -91,12 +91,12 @@ Evidence: [routing](..\RPA.Inspections.Workbench\Program.cs), [Admin](..\RPA.Ins
 ### Consumed Endpoints
 - **GET configured bank-holiday URL** ending in `/api/Values/workingdays`, with `?start=...&end=...`: working-day calculation. The environment-specific hostname is intentionally omitted. Calls synchronously wait on `GetStringAsync`; errors are wrapped as holiday-service unavailability. [Implementation](..\RPA.Inspections.Workbench\Services\HolidayService.cs).
 - **Entra OIDC endpoints**: Authorization-code flow through configured authority/tenant and Microsoft.Identity.Web. Endpoint discovery/token handling is middleware-managed, not a bespoke business HTTP client. [Registration](..\RPA.Inspections.Workbench\Services\ApplicationServices.cs).
-- SQL and SMTP/pickup-directory access are non-HTTP integrations. No consumed People API route was found.
+- SQL is a non-HTTP integration; mail is an outbound HTTPS call to Microsoft Graph (`graph.microsoft.com`). No consumed People API route was found.
 
 ### Asynchronous Communication
 - Pack requests persist `activeRequest`, requester information and timestamps; BCMS requests persist `ActiveRequest`, date ranges or holding/scheme identifiers. UI retrieval reads status and recorded file paths. [Pack request service](..\RPA.Inspections.Workbench\Services\PackRequestedService.cs), [BCMS controller](..\RPA.Inspections.Workbench\Controllers\BcmsAdminController.cs).
 - No hosted background worker, scheduler or broker consumer was found in startup/registration. Database flags suggest a deferred-processing hand-off, but the responsible external processor and deployment contract are **not established by this source**.
-- SMTP sending and the holiday HTTP wait are synchronous. OIDC event callbacks being asynchronous do not constitute a business messaging integration.
+- Graph mail sending (30 s timeout, no retry) and the holiday HTTP wait are synchronous. OIDC event callbacks being asynchronous do not constitute a business messaging integration.
 
 ### Communication Diagram
 
@@ -109,7 +109,7 @@ graph LR
     W -->|EF Core staff and email lookup| P[(People SQL Server)]
     W -->|HTTP working-day calculation| H[Bank-holiday service]
     W -->|Template read and pack write/read| F[Uploads and recorded file paths]
-    W -->|SMTP or pickup directory| M[Mail infrastructure]
+    W -->|HTTPS, managed identity| M[Microsoft Graph sendMail]
 ```
 
 The diagram shows source-evidenced dependencies, not a verified deployed topology; no unlocated request processor is depicted as an implemented service.
@@ -119,7 +119,7 @@ The diagram shows source-evidenced dependencies, not a verified deployed topolog
 ### Environment Variables
 - ASP.NET Core's default builder loads configuration; environment variables can override nested keys using `__`. These are supported configuration inputs, not evidence that they have been supplied in a deployment. [Program](..\RPA.Inspections.Workbench\Program.cs), [README](..\README.md).
 - Required identity inputs include `AzureAd__TenantId`, `AzureAd__ClientId`, `AzureAd__ClientSecret`, `Identity__AuditNameClaimType` and `Authorization__BasicAccessRole`, `Authorization__AdminRole`, `Authorization__SuperUserRole`, `Authorization__BcmsRole`. Authority/callback settings are under `AzureAd`.
-- SQL settings are `ConnectionStrings__WorkbenchContext` and `ConnectionStrings__PeopleContext`; mail uses `Mail__Host`, `Mail__Port`, `Mail__PickupDirectory`; holiday access uses `HolidayService__WorkingDaysUrl`.
+- SQL settings are `ConnectionStrings__WorkbenchContext` and `ConnectionStrings__PeopleContext`; mail uses `Mail__Enabled`, `Mail__ManagedIdentityClientId`, `Mail__SenderMailbox`; holiday access uses `HolidayService__WorkingDaysUrl`.
 - `ApplyMigrationsOnStartup` must remain false; true now fails closed before database access. `ASPNETCORE_ENVIRONMENT` selects normal environment-specific settings; no deployed value was verified.
 
 ### Configuration Files
@@ -131,7 +131,7 @@ The diagram shows source-evidenced dependencies, not a verified deployed topolog
 ### Secrets and Sensitive Parameters
 - `AzureAd:ClientSecret` is required externally and is not supplied in base settings. Tenant/application identifiers and role values also require environment-specific approval; none are reproduced here.
 - Committed SQL settings use Integrated Security rather than embedded SQL passwords. That still requires process-account permissions, network access and a supported hosting identity model; it does not mean database access is secret-free or portable.
-- Internal SQL/service addresses, the mail pickup location, sender configuration, file paths and People/requester data require controlled deployment configuration and appropriate access controls. Values are intentionally omitted from this report.
+- Internal SQL/service addresses, the sender mailbox, managed identity client ID, file paths and People/requester data require controlled deployment configuration and appropriate access controls. Values are intentionally omitted from this report.
 - `AuditNameClaimType` must identify the real People staff number or compatible domain-qualified account claim. Validation rejects missing/duplicate/empty or non-alphanumeric normalized values, but cannot prove a claim represents the correct business identity; live issuance/mapping acceptance is required. [ApplicationServices.GetAuditName](..\RPA.Inspections.Workbench\Services\ApplicationServices.cs), [UserHelper](..\RPA.Inspections.Workbench\Helpers\UserHelper.cs).
 
 ## Infrastructure
@@ -200,7 +200,7 @@ The diagram shows source-evidenced dependencies, not a verified deployed topolog
 3. Decide and prove the SQL runtime identity/networking model for both databases before selecting a Linux/container target. Evaluate Azure SQL options only with schema/provider/authentication compatibility tests; Entra user sign-in is not a database-identity migration.
 4. Separate immutable Excel templates from mutable pack/report storage. Evaluate shared durable storage or Blob Storage behind an application abstraction; migrate recorded path references and validate workbook/macros, retention, downloads and producer compatibility.
 5. Inventory the actual deferred pack/BCMS processors and hand-off contracts with operations. Preserve database status/audit semantics until their ownership, scheduling, retries and file production are understood; do not assume the web app hosts a worker.
-6. Parameterize holiday, notification and mail settings; validate HTTPS availability, proxy/network behavior and failure handling. Choose an approved SMTP/transactional delivery mechanism or prove supported pickup behavior for the target host.
+6. Parameterize holiday, notification and mail settings (the email link now comes from `Workbench__BaseUrl`); validate HTTPS availability, proxy/network behavior and failure handling. Mail now uses Microsoft Graph; arrange the mailbox, scoped Exchange RBAC and outbound access, and set `Workbench__BaseUrl` (the hard-coded workbench link in `MailService` is replaced by this setting).
 7. Complete the documented existing-schema EF Core acceptance and baseline deployment before go-live, including live SQL write/read-back checks on an approved non-production copy and physical constraint/index names for future migrations. Keep People externally owned. Any future People API replacement requires a verified staff-number/email/assignment contract rather than a guessed route.
 8. Add reproducible build/test/publish pipelines and operational acceptance evidence before go-live. The app now supplies safe baseline tooling/scripts, but no pipeline or schema change was deployed. Run dependency/frontend inventory and security remediation separately; the observed NU1904 warning remains unresolved.
 

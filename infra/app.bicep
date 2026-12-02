@@ -59,13 +59,14 @@ param bcmsRole string
 @minLength(1)
 param auditNameClaimType string
 
-@description('SMTP relay hostname. D-PENDING: no production SMTP relay has been approved yet (see README).')
-@minLength(1)
-param mailHost string
+@description('Send email through Microsoft Graph with the runtime managed identity. Keep false until the Exchange Online mailbox and its scoped Application Mail.Send authorisation exist (see README).')
+param mailEnabled bool = false
 
-@minValue(1)
-@maxValue(65535)
-param mailPort int
+@description('Exchange Online mailbox that sends the email. Empty uses each message\'s From address, which must then also be inside the Exchange authorisation scope.')
+param mailSenderMailbox string = ''
+
+@description('Public HTTPS URL of the Workbench (custom domain or the container app FQDN), used for the link in the pack-generated email. Empty sends the email without a link.')
+param workbenchBaseUrl string = ''
 
 @description('DEFRA Bank Holidays service working-days endpoint. D-PENDING: bank-holidays is not yet hosted on Azure (see README).')
 @minLength(1)
@@ -237,8 +238,10 @@ module application 'br/public:avm/res/app/container-app:0.23.0' = {
           { name: 'BlobStorage__ServiceUri', value: 'https://${storage.name}.blob.${az.environment().suffixes.storage}/' }
           { name: 'BlobStorage__ContainerName', value: 'workbench-files' }
           { name: 'BlobStorage__ManagedIdentityClientId', value: identity.properties.clientId }
-          { name: 'Mail__Host', value: mailHost }
-          { name: 'Mail__Port', value: string(mailPort) }
+          { name: 'Mail__Enabled', value: string(mailEnabled) }
+          { name: 'Mail__ManagedIdentityClientId', value: identity.properties.clientId }
+          { name: 'Mail__SenderMailbox', value: mailSenderMailbox }
+          { name: 'Workbench__BaseUrl', value: workbenchBaseUrl }
           { name: 'HolidayService__WorkingDaysUrl', value: holidayServiceWorkingDaysUrl }
           { name: 'ReverseProxy__KnownIPNetworks__0', value: subnet.properties.addressPrefix! }
           { name: 'HttpsRedirection__HttpsPort', value: '443' }

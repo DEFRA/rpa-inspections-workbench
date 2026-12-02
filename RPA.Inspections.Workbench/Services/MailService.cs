@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Mail;
+using Microsoft.Extensions.Configuration;
 
 namespace RPA.Inspections.Workbench.SL
 {
@@ -16,9 +17,24 @@ namespace RPA.Inspections.Workbench.SL
 
         private static object lockobject = new object();
 
-        public MailService(IWorkbenchContext db)
+        private readonly string baseUrl;
+
+        public MailService(IWorkbenchContext db, IConfiguration configuration = null)
         {
             this.db = db;
+            baseUrl = ResolveBaseUrl(configuration?["Workbench:BaseUrl"]);
+        }
+
+        // Only an absolute http(s) URL is accepted; anything else means the email carries no link.
+        private static string ResolveBaseUrl(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            if (Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri)
+                && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+            {
+                return uri.AbsoluteUri;
+            }
+            throw new InvalidOperationException("Workbench:BaseUrl must be an absolute http(s) URL.");
         }
 
 
@@ -61,7 +77,8 @@ namespace RPA.Inspections.Workbench.SL
 
                 Subject = string.Format("Pack Generated: " + model.cphNumber),
                 IsBodyHtml = true,
-                Body = string.Format("Animal Inspection Pack for " + model.cphNumber + " requested on: " + prmodel.datePackRequested + " has now been Generated." + "\n \n" + "<a href=\"http://d3vmprwwas001/RPA.Inspections.Workbench/\">Click Here</a> to open workbench.")
+                Body = "Animal Inspection Pack for " + model.cphNumber + " requested on: " + prmodel.datePackRequested + " has now been Generated."
+                    + (baseUrl == null ? "" : "\n \n" + "<a href=\"" + System.Net.WebUtility.HtmlEncode(baseUrl) + "\">Click Here</a> to open workbench.")
             };
 
 
