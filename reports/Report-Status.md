@@ -138,7 +138,7 @@ upgrade; no EF6/SQL access pattern or AAD-only requirement was changed.
 - **SQL administrator identity** (`sqlAdminName` / `sqlAdminObjectId` / `sqlAdminPrincipalType`).
 - **Cost ceiling** (D-12 in the carried-over decision log) — not estimated here.
 - **DR / RPO-RTO targets** (D-13) — zone/backup redundancy parameterized but not pre-selected.
-- **SMTP relay target** for `Mail:Host`/`Mail:Port` — the on-prem UNC pickup directory cannot work on Linux.
+- **Graph mail prerequisites** — SMTP/pickup replaced by Microsoft Graph `sendMail` (managed identity, `Mail__Enabled`, `Mail__ManagedIdentityClientId`, `Mail__SenderMailbox`). Still needed: Exchange mailbox, Exchange Online RBAC for Applications scoping Application `Mail.Send` to it, outbound HTTPS to `graph.microsoft.com`, then `mailEnabled=true`.
 - **`bank-holidays` service URL** once that sibling app is itself hosted on Azure.
 - **Container registry image publishing / CI/CD** — out of scope; D-16 keeps existing CI/CD unchanged.
 

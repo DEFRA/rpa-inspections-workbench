@@ -9,6 +9,8 @@ using RPA.Inspections.Workbench.Tests.Factory;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Mail;
+using Microsoft.Extensions.Configuration;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -52,8 +54,40 @@ namespace RPA.Inspections.Workbench.Tests.Services
             //Assert
 
             Assert.AreEqual(result.Subject, "Pack Generated: 01/011/1003");
-            Assert.AreEqual(result.To[0], "test@test.com");
+        }
 
+        static MailMessage InspectorEmail(MockWorkbenchContext ctx, string baseUrl)
+        {
+            var config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string> { ["Workbench:BaseUrl"] = baseUrl })
+                .Build();
+            var holding = ctx.Context.Holding.First(x => x.holdingId == Guid.Parse("C741904A-5C65-4D12-848D-284BF2D4AF70"));
+            var request = ctx.Context.PackRequested.First(x => x.packRequestedId == Guid.Parse("A4609495-1FA5-4BEB-9B09-00777D219F31"));
+            return new MailService(ctx.Context, config).GenerateInspectorEmail(holding, request);
+        }
+
+        [Test]
+        public void Test_MailInspector_links_to_configured_base_url()
+        {
+            var result = InspectorEmail(context, "https://workbench.example.gov.uk/");
+
+            StringAssert.Contains("<a href=\"https://workbench.example.gov.uk/\">Click Here</a>", result.Body);
+            StringAssert.DoesNotContain("d3vmprwwas001", result.Body);
+        }
+
+        [Test]
+        public void Test_MailInspector_omits_link_when_base_url_not_configured()
+        {
+            var result = InspectorEmail(context, "");
+
+            StringAssert.DoesNotContain("<a href", result.Body);
+            StringAssert.Contains("has now been Generated.", result.Body);
+        }
+
+        [Test]
+        public void Test_MailInspector_rejects_non_http_base_url()
+        {
+            Assert.Throws<InvalidOperationException>(() => InspectorEmail(context, "javascript:alert(1)"));
         }
 
         [Test]

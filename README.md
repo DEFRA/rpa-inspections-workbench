@@ -207,9 +207,15 @@ the requester ID. The no-HTTP-context helper behavior remains `Unknown`.
 - Persist/share ASP.NET Core data-protection keys securely across restarts/replicas.
   The new `__Host-Workbench.Auth` secure, HttpOnly cookie has a 30-minute sliding session.
   IDT sessions are not reused; role assignment changes require a new sign-in/session expiry.
-- Retain SQL, holiday-service proxy and SMTP access for the existing runtime identity.
-  Entra interactive sign-in does not migrate Integrated Security database connections,
-  application pool credentials, pickup directory access, or People data.
+- Retain SQL and holiday-service proxy access for the existing runtime identity. Email uses
+  Microsoft Graph `sendMail` through the user-assigned managed identity (no SMTP or pickup
+  directory). Entra interactive sign-in does not migrate Integrated Security database
+  connections, application pool credentials, or People data.
+- Set `Workbench__BaseUrl` (appsettings `Workbench:BaseUrl`) to the Workbench's public HTTPS URL.
+  The pack-generated email uses it for its "Click Here" link; the old hard-coded on-prem address
+  (`http://d3vmprwwas001/RPA.Inspections.Workbench/`) is removed. Empty sends the email without a
+  link, and a value that is not an absolute http(s) URL is rejected. In Bicep it is the
+  `workbenchBaseUrl` parameter.
 - Schema adoption/migrations are deployment-managed. Leave `ApplyMigrationsOnStartup=false`;
   setting it to true fails startup.
 
@@ -254,7 +260,7 @@ The MVC views were converted to Razor Pages under `Pages/` using folder routes t
    `Microsoft.Data.SqlClient` encrypts by default: require `Encrypt=True;TrustServerCertificate=False`
    in approved vault connection strings and provision a trusted SQL Server certificate.
    Validate Integrated Security/network access for the process identity.
-6. Finish HTTPS/Entra, file/template, SMTP and holiday-service acceptance. Rollback
+6. Finish HTTPS/Entra, file/template, Graph mail and holiday-service acceptance. Rollback
    restores the previous application deployment; this version change performs no schema
    operations. Future schema changes require a separately reviewed deployment script.
 
@@ -271,7 +277,7 @@ dotnet test .\RPA.Inspections.Workbench.Tests\RPA.Inspections.Workbench.Tests.cs
 ```
 
 The authentication tests use local signing keys/static OIDC metadata and an offline test
-host; they do not require Entra, IDT, SQL, SMTP, or the holiday service. A real tenant sign-in
+host; they do not require Entra, IDT, SQL, Microsoft Graph, or the holiday service. A real tenant sign-in
 and representative staff-number/permission acceptance check are still required before go-live.
 
 Tests cover the EF Core mapping against the archived EF6 storage model, scoped contexts, startup migration rejection, tracked/detached edits, explicit `Include` loading (lazy loading is not used), People audit lookups, BCMS/pack requests and the Razor Pages. Behavioural tests run the real contexts over a shared open in-memory SQLite connection (`DAL.Mock\MockWorkbenchContext`); SQLite has no schemas, so the `IW`/`OLA` schema names are ignored there, and the non-key identity `PackRequested.Id` is assigned by the test context. These tests do not prove SQL Server behaviour.

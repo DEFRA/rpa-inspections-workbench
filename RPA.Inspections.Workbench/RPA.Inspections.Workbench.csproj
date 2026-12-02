@@ -38,6 +38,9 @@
     <None Update="Uploads\**" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
     <None Update="Uploads\CII Animal Data Spreadsheet v2.2.xlsm" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RPA.Inspections.Workbench.Tests" />
+  </ItemGroup>
 
 </Project>
 

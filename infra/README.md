@@ -164,7 +164,8 @@ and replace every `null`.
 | `entraClientSecretName` | Existing owner-populated secret **name** in the new Key Vault, not a value. |
 | `basicAccessRole`, `adminRole`, `superUserRole`, `bcmsRole` | Four distinct Entra app-role token values, matching `Authorization:BasicAccessRole` / `AdminRole` / `SuperUserRole` / `BcmsRole`. |
 | `auditNameClaimType` | Exact unique staff-number audit claim contract (see `ApplicationServices.GetAuditName`). |
-| `mailHost`, `mailPort` | SMTP relay. **PENDING** — no production SMTP relay has been approved; the on-prem `Mail:PickupDirectory` UNC path (`\\D1VMSMA001\inetpub\mailroot\Pickup`) is a Windows file share and cannot work inside a Linux container, so it is intentionally not wired here. |
+| `workbenchBaseUrl` | Public HTTPS URL of the Workbench (custom domain, or `applicationOrigin` from the first deployment output) set as `Workbench__BaseUrl`. Used for the "Click Here" link in the pack-generated email, which replaces the old hard-coded on-prem address. Empty sends the email without a link; a non-http(s) value fails the send. Because the FQDN is only known after the first deployment, set it on a second deployment unless a custom domain is used. |
+| `mailEnabled`, `mailSenderMailbox` | Email through Microsoft Graph using the runtime managed identity (`Mail__ManagedIdentityClientId` is set from it); this replaces the SMTP relay and the UNC pickup directory, which cannot work in a Linux container. No mail secret. Keep `mailEnabled` `false` until the Exchange Online mailbox exists and the identity's service principal has the Application `Mail.Send` role scoped to it (Exchange Online RBAC for Applications); do not also grant an unscoped Graph `Mail.Send`. `mailSenderMailbox` empty sends as each message's From address (`SVC_IDT_SSIS@rpa.gov.uk`). Needs outbound HTTPS to `graph.microsoft.com`. |
 | `holidayServiceWorkingDaysUrl` | **PENDING** — the on-prem URL (`http://d2vmbwa001/defra.bankholidays/api/Values/workingdays`) is not reachable from Azure. The sibling `bank-holidays` (DEFRA.BankHolidays) app in this repository is the intended eventual target once it is itself hosted on Azure; do not hardcode that assumption until it is actually deployed and its URL confirmed. |
 | `containerSize` | Explicit supported CPU:memory pair. |
 | `minReplicas`, `maxReplicas`, `concurrentRequests` | Explicit bounds/HTTP threshold. |
@@ -240,7 +241,7 @@ private data-plane access, provider policies or RBAC propagation.
 - **Cost ceiling** (D-12 in the carried-over decision log) — not estimated here.
 - **DR / RPO-RTO targets** (D-13) — `sqlZoneRedundant`/`sqlBackupRedundancy` are
   parameterized but not pre-selected for this reason.
-- **SMTP relay target** for `mailHost`/`mailPort`.
+- **Exchange Online sending mailbox** and its scoped Application `Mail.Send` authorisation for `mailEnabled`/`mailSenderMailbox`.
 - **`bank-holidays` service URL** once that sibling app is itself hosted on Azure.
 - **Container registry image publishing / CI/CD** — out of scope for this infra
   generation pass; D-16 says keep whatever CI/CD already exists unchanged.
