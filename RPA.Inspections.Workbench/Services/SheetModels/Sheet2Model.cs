@@ -1,4 +1,3 @@
-using OfficeOpenXml;
 using RPA.Inspections.Workbench.Models;
 using System;
 using System.Collections.Generic;
@@ -21,7 +20,7 @@ namespace RPA.Inspections.Workbench.Services.SheetModels
         public string schemeYear { get; set; }
         public string selectionMethod { get; set; }
 
-        public Sheet2Model(Holding holding, ExcelRange cells) : base(cells)
+        public Sheet2Model(Holding holding, ICellWriter cells) : base(cells)
         {
             primaryName = holding.primaryName;
             addressLine1 = holding.addressLine1;

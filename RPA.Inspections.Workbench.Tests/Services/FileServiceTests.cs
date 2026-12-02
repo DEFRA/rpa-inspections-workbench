@@ -18,7 +18,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
-using OfficeOpenXml;
+using ClosedXML.Excel;
 using System.IO.Compression;
 using System.Security.Cryptography;
 
@@ -211,13 +211,13 @@ namespace RPA.Inspections.Workbench.Tests.SL
         {
             var before = Directory.GetFiles(fileService.PathBuilder("")).OrderBy(path => path).ToArray();
             using var source = new MemoryStream();
-            using (var workbook = new ExcelPackage())
+            using (var workbook = new XLWorkbook())
             {
-                var sheet = workbook.Workbook.Worksheets.Add("Import");
-                sheet.Cells[1, 1].Value = "CPH";
-                sheet.Cells[1, 2].Value = "SBI";
-                sheet.Cells[2, 1].Value = "12/345/6789";
-                sheet.Cells[2, 2].Value = "123456789";
+                var sheet = workbook.Worksheets.Add("Import");
+                sheet.Cell(1, 1).Value = "CPH";
+                sheet.Cell(1, 2).Value = "SBI";
+                sheet.Cell(2, 1).Value = "12/345/6789";
+                sheet.Cell(2, 2).Value = "123456789";
                 workbook.SaveAs(source);
             }
             source.Position = 0;
@@ -248,8 +248,11 @@ namespace RPA.Inspections.Workbench.Tests.SL
                     using var archive = new ZipArchive(content, ZipArchiveMode.Read, leaveOpen: true);
                     Assert.That(archive.GetEntry("xl/workbook.xml"), Is.Not.Null);
                     Assert.That(archive.GetEntry("xl/vbaProject.bin"), Is.Not.Null);
-                });
-
+                    Assert.That(archive.Entries.Count(e => e.FullName.StartsWith("xl/ctrlProps/")), Is.EqualTo(13));
+                    Assert.That(archive.GetEntry("xl/calcChain.xml"), Is.Null);
+                    using var written = new StreamReader(archive.GetEntry("xl/worksheets/sheet1.xml").Open());
+                    Assert.That(written.ReadToEnd(), Does.Contain("Blob test holding"));
+                                    });
             var first = fileService.InspectionPackCreate(holding, request);
             var second = fileService.InspectionPackCreate(holding, request);
 

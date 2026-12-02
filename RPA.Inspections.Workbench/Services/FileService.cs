@@ -1,4 +1,4 @@
-using OfficeOpenXml;
+using ExcelDataReader;
 using RPA.Inspections.Workbench.DAL;
 using RPA.Inspections.Workbench.Helpers;
 using RPA.Inspections.Workbench.Models;
@@ -12,6 +12,7 @@ using System.Data;
 using System.IO;
 using System.Linq;
 using System.Net.Mail;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace RPA.Inspections.Workbench.SL
@@ -19,6 +20,12 @@ namespace RPA.Inspections.Workbench.SL
     [System.Runtime.InteropServices.Guid("4FF61BCB-8A75-49AD-B819-CCE7DCDF940E")]
     public class FileService : IFileService
     {
+        static FileService()
+        {
+            // ExcelDataReader constructs its legacy fallback encoding (code page 1252) even for XLSX files.
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        }
+
 
         IWorkbenchContext db;
 
@@ -178,15 +185,36 @@ namespace RPA.Inspections.Workbench.SL
 
             bool firstRowIsHeader = true;
 
-            using var ePack = new ExcelPackage(upload);
-            ExcelWorksheet ws = ePack.Workbook.Worksheets.First();
+            using var reader = ExcelReaderFactory.CreateOpenXmlReader(upload);
 
-            for (int xx = 1; xx <= ws.Dimension.End.Column; xx++)
+            // First worksheet only; keep every row so cells can be addressed by 1-based row and column.
+            var sheetRows = new List<object[]>();
+            int columnCount = 0;
+
+            while (reader.Read())
+            {
+                var values = new object[reader.FieldCount];
+
+                for (int c = 0; c < values.Length; c++)
+                {
+                    values[c] = reader.GetValue(c);
+                }
+
+                sheetRows.Add(values);
+                columnCount = Math.Max(columnCount, values.Length);
+            }
+
+            if (sheetRows.Count == 0)
+            {
+                return BulkSource;
+            }
+
+            for (int xx = 1; xx <= columnCount; xx++)
             {
                 string data = "";
-                if (ws.Cells[1, xx].Value != null)
+                if (Cell(sheetRows, 1, xx) != null)
                 {
-                    data = ws.Cells[1, xx].Value.ToString();
+                    data = Cell(sheetRows, 1, xx).ToString();
 
                     string columnName = firstRowIsHeader ? data : "column" + xx.ToString();
                     BulkSource.Columns.Add(columnName);
@@ -196,19 +224,19 @@ namespace RPA.Inspections.Workbench.SL
             int first = firstRowIsHeader ? 2 : 1;
 
 
-            int lastRow = GetLastUsedRow(ws);
+            int lastRow = GetLastUsedRow(sheetRows, columnCount);
 
             for (int excelRow = first; excelRow <= lastRow; excelRow++)
             {
                 DataRow rw = BulkSource.NewRow();
                 BulkSource.Rows.Add(rw);
 
-                for (int excelCol = 1; excelCol <= ws.Dimension.End.Column; excelCol++)
+                for (int excelCol = 1; excelCol <= columnCount; excelCol++)
                 {
                     string data = "";
-                    if (ws.Cells[excelRow, excelCol].Value != null)
+                    if (Cell(sheetRows, excelRow, excelCol) != null)
                     {
-                        data = ws.Cells[excelRow, excelCol].Value.ToString();
+                        data = Cell(sheetRows, excelRow, excelCol).ToString();
                     }
                     rw[excelCol - 1] = data;
                 }
@@ -217,15 +245,27 @@ namespace RPA.Inspections.Workbench.SL
             return BulkSource;
         }
 
+        // 1-based row/column lookup; short rows and empty cells read as null.
+        private static object Cell(List<object[]> sheetRows, int row, int column) =>
+            row <= sheetRows.Count && column <= sheetRows[row - 1].Length ? sheetRows[row - 1][column - 1] : null;
+
         //get last row of Excel Spreadsheet
 
-        private int GetLastUsedRow(ExcelWorksheet sheet)
+        private int GetLastUsedRow(List<object[]> sheetRows, int columnCount)
         {
-            var row = sheet.Dimension.End.Row;
+            var row = sheetRows.Count;
             while (row >= 1)
             {
-                var range = sheet.Cells[row, 1, row, sheet.Dimension.End.Column];
-                if (range.Any(c => !string.IsNullOrEmpty(c.Text)))
+                var hasText = false;
+                for (int col = 1; col <= columnCount; col++)
+                {
+                    if (!string.IsNullOrEmpty(Cell(sheetRows, row, col)?.ToString()))
+                    {
+                        hasText = true;
+                        break;
+                    }
+                }
+                if (hasText)
                 {
                     break;
                 }
@@ -324,26 +364,24 @@ namespace RPA.Inspections.Workbench.SL
             string filepath = PathBuilder("CII Animal Data Spreadsheet v2.2.xlsm");
             string savepath = $"packs/{prmodel.packRequestedId:N}/{Guid.NewGuid():N}/CII Animal Data Spreadsheet{safeCPH}.xlsm";
 
-            FileInfo existingFile = new FileInfo(filepath);
+            using var workbook = new MacroWorkbook(filepath);
 
-            using var ePack = new ExcelPackage(existingFile);
-
-            ExcelWorksheet worksheet1 = ePack.Workbook.Worksheets["Inspection Data"];
-            ExcelWorksheet worksheet2 = ePack.Workbook.Worksheets["Keeper Contact Details"];
-            ExcelWorksheet worksheet3 = ePack.Workbook.Worksheets["CTS Links"];
-            ExcelWorksheet worksheet4 = ePack.Workbook.Worksheets["Summary"];
-            ExcelWorksheet worksheet5 = ePack.Workbook.Worksheets["Animal List 1"];
-            ExcelWorksheet worksheet6 = ePack.Workbook.Worksheets["Animal List 1 (Condensed)"];
-            ExcelWorksheet worksheet7 = ePack.Workbook.Worksheets["Animal List 2"];
-            ExcelWorksheet worksheet8 = ePack.Workbook.Worksheets["Additional Animal List"];
-            ExcelWorksheet worksheet9 = ePack.Workbook.Worksheets["Historic and Assessment"];
+            var worksheet1 = workbook.Sheet("Inspection Data");
+            var worksheet2 = workbook.Sheet("Keeper Contact Details");
+            var worksheet3 = workbook.Sheet("CTS Links");
+            var worksheet4 = workbook.Sheet("Summary");
+            var worksheet5 = workbook.Sheet("Animal List 1");
+            var worksheet6 = workbook.Sheet("Animal List 1 (Condensed)");
+            var worksheet7 = workbook.Sheet("Animal List 2");
+            var worksheet8 = workbook.Sheet("Additional Animal List");
+            var worksheet9 = workbook.Sheet("Historic and Assessment");
 
             string actualSchemeYear = model.SchemeName != null ? "20" + model.SchemeName.Substring(model.SchemeName.Length - 2) : model.schemeYear;
 
-            var sheetModel = new Sheet1Model(DateTime.Now, model, prmodel, worksheet1.Cells);
+            var sheetModel = new Sheet1Model(DateTime.Now, model, prmodel, worksheet1);
             sheetModel.Apply();
 
-            var sheetModel2 = new Sheet2Model(model, worksheet2.Cells);
+            var sheetModel2 = new Sheet2Model(model, worksheet2);
             sheetModel2.Apply();
 
             //get all linked holdings and add them to spreadsheet here
@@ -353,7 +391,7 @@ namespace RPA.Inspections.Workbench.SL
             //update CTS Links Page
             int rowStart = 3;
 
-            var sheetModel3 = new Sheet3Model(worksheet3.Cells);
+            var sheetModel3 = new Sheet3Model(worksheet3);
             sheetModel3.ApplyLinkedHoldings(rowStart, linkedHoldingList);
 
 
@@ -366,17 +404,17 @@ namespace RPA.Inspections.Workbench.SL
 
             //udpate the Summary Worksheet - now done in Spreadsheet
 
-            var sheetModel4 = new Sheet4Model(cattleList, worksheet4.Cells);
+            var sheetModel4 = new Sheet4Model(cattleList, worksheet4);
             sheetModel4.Apply();
 
             int rowStartCattleList1 = 3;
 
             //Animal List 1
-            var sheetModel5 = new Sheet5Model(worksheet5.Cells);
+            var sheetModel5 = new Sheet5Model(worksheet5);
             sheetModel5.ApplyCattle(rowStartCattleList1, cattleList);
 
             //Animal List 1 Condensed
-            var sheetModel6 = new Sheet6Model(worksheet6.Cells);
+            var sheetModel6 = new Sheet6Model(worksheet6);
             sheetModel6.ApplyCattle(rowStartCattleList1, cattleList);
 
 
@@ -393,7 +431,7 @@ namespace RPA.Inspections.Workbench.SL
 
                     int rowStartCattleList2 = 3;
 
-                    var sheetModel7 = new Sheet7Model(worksheet7.Cells);
+                    var sheetModel7 = new Sheet7Model(worksheet7);
                     rowStartCattleList2 = sheetModel7.ApplyCattle(rowStartCattleList2, cattleSelectionOne, "1st 10%");
                     rowStartCattleList2 = sheetModel7.ApplyCattle(rowStartCattleList2, cattleSelectionTwo, "2nd 10%");
                     sheetModel7.ApplyCattle(rowStartCattleList2, cattleSelectionThree, "");
@@ -406,7 +444,7 @@ namespace RPA.Inspections.Workbench.SL
 
             List<Cattle> LateCattleList = cattleService.GetLateCattle(holdingId);
 
-            var sheetModel9 = new Sheet9Model(worksheet9.Cells);
+            var sheetModel9 = new Sheet9Model(worksheet9);
             int rowStartCattleListLate = 30;
 
             sheetModel9.ApplyCattle(rowStartCattleListLate, LateCattleList, DateTime.Now, holidayService);
@@ -414,7 +452,7 @@ namespace RPA.Inspections.Workbench.SL
 
 
             using var output = new MemoryStream();
-            ePack.SaveAs(output);
+            workbook.SaveTo(output);
             output.Position = 0;
             fileStorage.Upload(savepath, output, "application/vnd.ms-excel.sheet.macroEnabled.12");
 

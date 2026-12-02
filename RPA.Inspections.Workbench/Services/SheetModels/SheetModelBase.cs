@@ -1,4 +1,3 @@
-using OfficeOpenXml;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -7,16 +6,16 @@ namespace RPA.Inspections.Workbench.Services.SheetModels
 {
     public class SheetModelBase
     {
-        protected ExcelRange cells;
+        protected ICellWriter cells;
 
-        public SheetModelBase(ExcelRange cells)
+        public SheetModelBase(ICellWriter cells)
         {
             this.cells = cells;
         }
 
         public virtual void SetCell(string key, object value)
         {
-            cells[key].Value = value;
+            cells.SetCell(key, value);
 
         }
     }

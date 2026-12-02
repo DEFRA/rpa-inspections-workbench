@@ -1,4 +1,3 @@
-using OfficeOpenXml;
 using RPA.Inspections.Workbench.Models;
 using RPA.Inspections.Workbench.SL;
 using System;
@@ -15,7 +14,7 @@ namespace RPA.Inspections.Workbench.Services.SheetModels
 
         public LateCattleCalculator LateCattleCalculator { get; set; }
 
-        public Sheet9Model(ExcelRange cells) : base(cells)
+        public Sheet9Model(ICellWriter cells) : base(cells)
         {
 
         }

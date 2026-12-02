@@ -1,4 +1,3 @@
-using OfficeOpenXml;
 using RPA.Inspections.Workbench.Models;
 using System;
 using System.Collections.Generic;
@@ -17,7 +16,7 @@ namespace RPA.Inspections.Workbench.Services.SheetModels
         public string dateRequested { get; set; }
         public string requestedBy { get; set; }
 
-        public Sheet1Model(DateTime timeNow, Holding holding, PackRequested packRequested, ExcelRange cells) : base(cells)
+        public Sheet1Model(DateTime timeNow, Holding holding, PackRequested packRequested, ICellWriter cells) : base(cells)
         {
             cphNumber = holding.cphNumber;
             SBI = holding.SBI;

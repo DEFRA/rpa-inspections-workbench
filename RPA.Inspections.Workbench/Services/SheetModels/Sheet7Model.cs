@@ -1,4 +1,3 @@
-using OfficeOpenXml;
 using RPA.Inspections.Workbench.Models;
 using System;
 using System.Collections.Generic;
@@ -10,7 +9,7 @@ namespace RPA.Inspections.Workbench.Services.SheetModels
     {
         public CattleDetails cattleDetails;
 
-        public Sheet7Model(ExcelRange cells) : base(cells)
+        public Sheet7Model(ICellWriter cells) : base(cells)
         {
 
         }
