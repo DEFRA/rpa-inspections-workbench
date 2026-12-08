@@ -3,7 +3,7 @@
 ASP.NET Core Razor Pages and MVC (.NET 10), using **Entity Framework Core 10** and the
 `Microsoft.Data.SqlClient` SQL Server provider for Workbench and People data. The
 authentication and Key Vault integration are unchanged.
-
+This is test by me 
 ## Authentication and permissions
 
 `Program.cs` registers `Services/ApplicationServices.cs`, following CPH Non Subsidy's
